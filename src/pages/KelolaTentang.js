@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, auth } from '../firebase/firebaseConfig';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { logActivity } from '../utils/logActivity';
 
@@ -10,6 +10,11 @@ const KelolaTentang = () => {
     const [loading, setLoading] = useState(true);
     const [message, setMessage] = useState('');
     const [sections, setSections] = useState([]);
+    const [isFormVisible, setIsFormVisible] = useState(false);
+
+    const draggedItem = useRef(null);
+    const draggedOverItem = useRef(null);
+    const [dragging, setDragging] = useState(false);
 
     const docRef = doc(db, 'halaman', 'tentang');
 
@@ -40,9 +45,10 @@ const KelolaTentang = () => {
         const fetchData = async () => {
             const docSnap = await getDoc(docRef);
             if (docSnap.exists() && docSnap.data().sections) {
-                setSections(docSnap.data().sections);
+                const sortedSections = docSnap.data().sections.sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+                setSections(sortedSections);
             } else {
-                setSections([{ id: Date.now(), judul: 'Deskripsi Awal', isi: '', contactType: 'Email' }]);
+                setSections([{ id: Date.now(), judul: 'Deskripsi Awal', isi: '', contactType: 'Email', urutan: 0 }]);
             }
             setLoading(false);
         };
@@ -60,7 +66,9 @@ const KelolaTentang = () => {
     };
 
     const handleTambahBagian = () => {
-        setSections(prev => [...prev, { id: Date.now(), judul: 'Lainnya', isi: '', contactType: 'Email' }]);
+        const urutanBaru = sections.length > 0 ? Math.max(...sections.map(s => s.urutan || 0)) + 1 : 0;
+        setSections(prev => [...prev, { id: Date.now(), judul: 'Lainnya', isi: '', contactType: 'Email', urutan: urutanBaru }]);
+        setIsFormVisible(false);
     };
 
     const handleHapusBagian = (id) => {
@@ -73,13 +81,23 @@ const KelolaTentang = () => {
         e.preventDefault();
         setMessage('Menyimpan...');
         try {
-            await setDoc(docRef, { sections: sections });
+            const sectionsToSave = sections.map((section, index) => ({ ...section, urutan: index }));
+            await setDoc(docRef, { sections: sectionsToSave });
             await logActivity('Memperbarui halaman "Tentang BEM"');
             setMessage('Halaman "Tentang" berhasil diperbarui!');
         } catch (error) {
             console.error("Error updating page:", error);
             setMessage('Gagal memperbarui halaman.');
         }
+    };
+
+    const handleSort = () => {
+        const sectionsClone = [...sections];
+        const temp = sectionsClone[draggedItem.current];
+        sectionsClone.splice(draggedItem.current, 1);
+        sectionsClone.splice(draggedOverItem.current, 0, temp);
+        setSections(sectionsClone);
+        setDragging(false);
     };
 
     if (loading) {
@@ -89,55 +107,61 @@ const KelolaTentang = () => {
     const containerStyle = { maxWidth: '900px', margin: '40px auto', padding: '30px', backgroundColor: '#fff', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' };
     const inputStyle = { width: '100%', padding: '10px', marginBottom: '5px', borderRadius: '6px', border: '1px solid #ccc', boxSizing: 'border-box', fontSize: '16px' };
     const textareaStyle = { ...inputStyle, minHeight: '100px', fontFamily: 'inherit' };
-    const buttonStyle = { padding: '12px 24px', backgroundColor: '#004d40', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' };
-    const sectionStyle = { border: '1px solid #e0e0e0', padding: '20px', borderRadius: '8px', marginBottom: '20px' };
+    const buttonStyle = { padding: '12px 24px', backgroundColor: '#00092f', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' };
+    const cardStyle = { backgroundColor: 'white', padding: '15px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', marginBottom: '10px' };
 
     return (
         <div style={containerStyle}>
-            <h1 style={{ color: '#004d40', textAlign: 'center' }}>Kelola Halaman "Tentang BEM"</h1>
-            <p style={{textAlign: 'center', color: '#666'}}>Anda bisa menambah, mengedit, dan menghapus setiap bagian konten di halaman "Tentang".</p>
+            <h1 style={{ color: '#00092f', textAlign: 'center' }}>Kelola Halaman "Tentang BEM"</h1>
+            <p style={{textAlign: 'center', color: '#666'}}>Anda bisa menambah, mengedit, dan mengurutkan setiap bagian konten di halaman "Tentang".</p>
+            
             <form onSubmit={handleSimpan} style={{ display: 'grid', gap: '20px', marginTop: '30px' }}>
-                {sections.map((section) => (
-                    <div key={section.id} style={sectionStyle}>
-                        <label style={{fontWeight: 'bold'}}>Judul Bagian</label>
-                        <select 
-                            value={section.judul} 
-                            onChange={(e) => handleInputChange(section.id, 'judul', e.target.value)} 
-                            style={inputStyle}
-                        >
-                            {titleOptions.map(option => <option key={option} value={option}>{option}</option>)}
-                        </select>
-                        
-                        {section.judul === 'Kontak Kami' ? (
-                            <>
-                                <label style={{fontWeight: 'bold'}}>Jenis Kontak</label>
-                                <select 
-                                    value={section.contactType} 
-                                    onChange={(e) => handleInputChange(section.id, 'contactType', e.target.value)} 
-                                    style={inputStyle}
-                                >
-                                    {contactOptions.map(option => <option key={option} value={option}>{option}</option>)}
-                                </select>
-                                <label style={{fontWeight: 'bold'}}>Isi Kontak</label>
-                                <input 
-                                    value={section.isi} 
-                                    onChange={(e) => handleInputChange(section.id, 'isi', e.target.value)} 
-                                    style={inputStyle} 
-                                    placeholder={placeholderMap[section.judul] || placeholderMap.default}
-                                />
-                            </>
-                        ) : (
-                            <>
-                                <label style={{fontWeight: 'bold'}}>Isi Konten</label>
+                {sections.map((section, index) => (
+                    <div 
+                        key={section.id} 
+                        style={{...cardStyle, opacity: dragging && draggedItem.current === index ? 0.5 : 1}}
+                        draggable
+                        onDragStart={() => { draggedItem.current = index; setDragging(true); }}
+                        onDragEnter={() => (draggedOverItem.current = index)}
+                        onDragEnd={handleSort}
+                        onDragOver={(e) => e.preventDefault()}
+                    >
+                        <span style={{cursor: 'grab', paddingRight: '15px'}}>&#x2630;</span>
+                        <div style={{flexGrow: 1}}>
+                            <select 
+                                value={section.judul} 
+                                onChange={(e) => handleInputChange(section.id, 'judul', e.target.value)} 
+                                style={{...inputStyle, fontWeight: 'bold', marginBottom: '10px'}}
+                            >
+                                {titleOptions.map(option => <option key={option} value={option}>{option}</option>)}
+                            </select>
+                            
+                            {section.judul === 'Kontak Kami' ? (
+                                <div style={{display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px'}}>
+                                    <select 
+                                        value={section.contactType} 
+                                        onChange={(e) => handleInputChange(section.id, 'contactType', e.target.value)} 
+                                        style={inputStyle}
+                                    >
+                                        {contactOptions.map(option => <option key={option} value={option}>{option}</option>)}
+                                    </select>
+                                    <input 
+                                        value={section.isi} 
+                                        onChange={(e) => handleInputChange(section.id, 'isi', e.target.value)} 
+                                        style={inputStyle} 
+                                        placeholder={placeholderMap[section.judul] || placeholderMap.default}
+                                    />
+                                </div>
+                            ) : (
                                 <textarea 
                                     value={section.isi} 
                                     onChange={(e) => handleInputChange(section.id, 'isi', e.target.value)} 
                                     style={textareaStyle} 
                                     placeholder={placeholderMap[section.judul] || placeholderMap.default}
                                 ></textarea>
-                            </>
-                        )}
-                        <button type="button" onClick={() => handleHapusBagian(section.id)} style={{...buttonStyle, backgroundColor: '#f44336', fontSize: '12px', padding: '5px 10px', marginTop: '10px'}}>Hapus Bagian Ini</button>
+                            )}
+                        </div>
+                        <button type="button" onClick={() => handleHapusBagian(section.id)} style={{background: 'none', border: 'none', cursor: 'pointer', fontSize: '20px', marginLeft: '10px'}}>🗑️</button>
                     </div>
                 ))}
                 

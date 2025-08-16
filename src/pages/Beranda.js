@@ -1,10 +1,34 @@
 // src/pages/Beranda.js
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { db } from "../firebase/firebaseConfig";
+import { collection, onSnapshot, query, where, orderBy, limit } from "firebase/firestore";
 import BeritaTerbaru from "../components/BeritaTerbaru";
-import heroImage from "../assets/hero-image.JPG"; // Pastikan Anda memiliki gambar ini di folder assets
+import heroImage from "../assets/hero-image.JPG"; 
 
 const Beranda = () => {
+  const [upcomingEvent, setUpcomingEvent] = useState(null);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    const qEvents = query(collection(db, "pemilihan_events"), where("status", "in", ["setup", "berlangsung"]), orderBy("dibuatPada", "desc"), limit(1));
+    const unsubEvents = onSnapshot(qEvents, (snapshot) => {
+        if (!snapshot.empty) {
+            setUpcomingEvent({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() });
+        } else {
+            setUpcomingEvent(null);
+        }
+    });
+
+    return () => unsubEvents();
+  }, []);
+
   // --- Styles ---
   const heroStyle = {
     display: 'flex',
@@ -12,32 +36,84 @@ const Beranda = () => {
     justifyContent: 'center',
     textAlign: 'center',
     color: 'white',
-    minHeight: '60vh',
+    minHeight: '70vh',
     padding: '40px 20px',
     backgroundImage: `linear-gradient(rgba(0, 9, 47, 0.7), rgba(0, 9, 47, 0.7)), url(${heroImage})`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
   };
 
-  const heroContentStyle = {
-    maxWidth: '800px',
-  };
-
   const titleStyle = {
-    fontSize: "48px",
+    fontSize: isMobile ? "36px" : "48px",
     fontWeight: "bold",
-    color: "#FFFFFF", // Putih agar kontras dengan latar belakang
+    color: "#FFFFFF",
     marginBottom: "16px",
     textShadow: "2px 2px 4px rgba(0,0,0,0.5)",
   };
 
   const subtitleStyle = {
-    fontSize: "22px",
+    fontSize: isMobile ? "18px" : "22px",
     lineHeight: "1.6",
     marginBottom: "40px",
-    color: '#c9caca', // Abu-abu muda
+    color: '#c9caca',
+  };
+  
+  const sectionStyle = {
+      padding: '60px 20px',
+      maxWidth: '1200px',
+      margin: '0 auto',
+      textAlign: 'center'
   };
 
+  const sectionTitleStyle = {
+      fontSize: "32px",
+      fontWeight: "bold",
+      color: "#00092f",
+      marginBottom: "40px",
+      display: 'inline-block',
+      borderBottom: '3px solid #ffd700',
+      paddingBottom: '10px'
+  };
+
+  const dynamicGridStyle = {
+      display: 'grid',
+      gap: '30px',
+      alignItems: 'stretch', // Membuat semua item di grid sama tinggi
+      gridTemplateColumns: isMobile ? '1fr' : (upcomingEvent ? '1.5fr 1fr 1.5fr' : '1fr 1fr')
+  };
+
+  const videoContainerStyle = {
+      position: 'relative',
+      paddingBottom: '56.25%', // Aspect ratio 16:9
+      height: 0,
+      overflow: 'hidden',
+      maxWidth: '100%',
+      background: '#000',
+      borderRadius: '12px',
+      boxShadow: '0 10px 20px rgba(0,0,0,0.1)'
+  };
+
+  const iframeStyle = {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: '100%',
+      height: '100%',
+      border: 'none'
+  };
+  
+  const ctaCardStyle = {
+      backgroundColor: '#00092f',
+      borderRadius: '12px',
+      color: 'white',
+      padding: '30px 20px',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      boxSizing: 'border-box'
+  };
+  
   const buttonGroupStyle = {
     display: "flex",
     justifyContent: "center",
@@ -47,24 +123,19 @@ const Beranda = () => {
 
   const buttonStyle = {
     padding: "12px 24px",
-    backgroundColor: "#00092f", // Biru dongker
+    backgroundColor: "#00092f",
     color: "#fff",
     textDecoration: "none",
     borderRadius: "8px",
     fontWeight: "bold",
-    border: "2px solid #ffd700", // Aksen emas
+    border: "2px solid #ffd700",
     transition: "background-color 0.3s, color 0.3s",
-  };
-
-  const buttonHoverStyle = {
-    backgroundColor: "#ffd700",
-    color: "#00092f",
   };
 
   return (
     <div>
       <div style={heroStyle}>
-        <div style={heroContentStyle}>
+        <div style={{ maxWidth: '800px' }}>
           <h1 style={titleStyle}>Selamat Datang di Website Resmi BEM KM Poltek Nuklir</h1>
           <p style={subtitleStyle}>
             Mengabdi dengan Aksi, Berkarya untuk Negeri. Bersama membangun KM Poltek Nuklir yang lebih baik.
@@ -73,23 +144,70 @@ const Beranda = () => {
             <Link 
               to="/tentang" 
               style={buttonStyle}
-              onMouseOver={(e) => e.currentTarget.style.backgroundColor = buttonHoverStyle.backgroundColor}
-              onMouseOut={(e) => e.currentTarget.style.backgroundColor = buttonStyle.backgroundColor}
+              onMouseOver={(e) => { e.currentTarget.style.backgroundColor = '#ffd700'; e.currentTarget.style.color = '#00092f'; }}
+              onMouseOut={(e) => { e.currentTarget.style.backgroundColor = '#00092f'; e.currentTarget.style.color = '#fff'; }}
             >
               Tentang Kami
             </Link>
             <Link 
               to="/struktur" 
               style={{...buttonStyle, backgroundColor: 'transparent'}}
-              onMouseOver={(e) => e.currentTarget.style.backgroundColor = buttonHoverStyle.backgroundColor}
-              onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+              onMouseOver={(e) => { e.currentTarget.style.backgroundColor = '#ffd700'; e.currentTarget.style.color = '#00092f'; }}
+              onMouseOut={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = '#fff'; }}
             >
               Lihat Struktur
             </Link>
           </div>
         </div>
       </div>
-      <BeritaTerbaru />
+
+      <div style={{backgroundColor: '#f9f9f9'}}>
+          <BeritaTerbaru />
+      </div>
+
+      {/* --- BAGIAN BARU: VIDEO & PETA --- */}
+      <div style={sectionStyle}>
+        <div style={dynamicGridStyle}>
+            <div>
+                <h2 style={sectionTitleStyle}>Profil Kampus</h2>
+                <div style={videoContainerStyle}>
+                    <iframe 
+                        style={iframeStyle}
+                        src="https://www.youtube.com/embed/gpOL94CNMbw?playlist=gpOL94CNMbw&loop=1&mute=1&autoplay=1" 
+                        title="YouTube video player" 
+                        frameBorder="0" 
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                        allowFullScreen>
+                    </iframe>
+                </div>
+            </div>
+
+            {upcomingEvent && (
+                <div style={ctaCardStyle}>
+                    <h2 style={{...sectionTitleStyle, fontSize: '24px', color: 'white', borderBottomColor: '#ffd700'}}>{upcomingEvent.status === 'berlangsung' ? 'Pemilihan Sedang Berlangsung!' : 'Pemilihan Akan Datang'}</h2>
+                    <h3 style={{color: '#ffd700', marginTop: '-20px'}}>{upcomingEvent.namaEvent}</h3>
+                    <p style={{color: '#c9caca', flexGrow: 1}}>
+                        Salurkan aspirasi Anda dan berpartisipasilah dalam pesta demokrasi KM Poltek Nuklir.
+                    </p>
+                    <Link to="/pemilihan" style={{padding: '12px 24px', backgroundColor: '#ffd700', color: '#00092f', textDecoration: 'none', borderRadius: '8px', fontWeight: 'bold'}}>
+                        Masuk ke Portal E-Voting
+                    </Link>
+                </div>
+            )}
+
+            <div>
+                <h2 style={sectionTitleStyle}>Lokasi Kami</h2>
+                <div style={{...videoContainerStyle, border: '3px solid #00092f'}}>
+                    <iframe 
+                        style={iframeStyle}
+                        src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3953.1075750779455!2d110.4117637!3d-7.7784172!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e7a5996aaaaaaab%3A0xdd5277d8652c4602!2sIndonesian%20Polytechnic%20of%20Nuclear%20Technology!5e0!3m2!1sen!2sid!4v1755170939028!5m2!1sen!2sid"
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade">
+                    </iframe>
+                </div>
+            </div>
+        </div>
+      </div>
     </div>
   );
 };
